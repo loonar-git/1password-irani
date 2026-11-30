@@ -1,0 +1,29 @@
+# --- Segredos: nunca versionar ---
+*.env
+!*.env.example
+local.settings.json
+Automacoes/Segredos/
+*.xml.token
+op-token.xml
+
+# --- .NET / Visual Studio ---
+.vs/
+bin/
+obj/
+*.user
+*.suo
+
+# --- Binários compilados (gerados a partir de 1PasswordTeste*) ---
+*.exe
+*.exe.config
+
+# --- Python ---
+.venv/
+__pycache__/
+*.pyc
+.python_packages/
+
+# --- Sistema ---
+Thumbs.db
+desktop.ini
+~$*

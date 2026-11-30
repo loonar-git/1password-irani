@@ -1,0 +1,7 @@
+.git*
+.venv
+.vscode
+local.settings.json
+local.settings.example.json
+README.md
+__pycache__
