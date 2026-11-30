@@ -1,6 +1,8 @@
 # --- Segredos: nunca versionar ---
 *.env
 !*.env.example
+# Exceção: só contém referências op:// (sem valores)
+!Automacoes/MinhaAutomacao/automacao.env
 local.settings.json
 Automacoes/Segredos/
 *.xml.token

@@ -55,7 +55,7 @@ criou consegue abrir) e o coloca em `OP_SERVICE_ACCOUNT_TOKEN` para a execução
 | `Teste1.ps1` | `op run --env-file=automacao.env` + `1PasswordTeste.exe` |
 | `Teste-Env.ps1` | `op run --environment=<id>` (Ambiente do 1Password) + `1PasswordTeste.exe` |
 | `Teste2.ps1` | Executa `1PasswordTeste2.exe`, que usa `op read` |
-| `automacao.env.example` | Modelo do `.env` com as referências `op://`. Copie para `automacao.env` |
+| `automacao.env` | Referências `op://` usadas pelo `op run --env-file` (sem valores) |
 
 Os `.exe` não estão no repositório: compile os projetos C# e copie a saída de `bin\Release` para esta pasta.
 
@@ -82,11 +82,11 @@ O [README da pasta](op-credenciais-func/README.md) traz o guia completo, da Fase
    $t | Export-Clixml 'C:\Automacoes\Segredos\op-token.xml'
    ```
 4. Restringir a pasta `C:\Automacoes\Segredos` a esse usuário.
-5. Copiar `automacao.env.example` para `automacao.env`.
+5. Conferir as referências `op://` em `automacao.env`.
 
 ## Segurança
-- Nenhum segredo está no repositório. O `.gitignore` bloqueia `*.env`, `local.settings.json`,
-  `op-token.xml`, binários e ambientes virtuais.
+- Nenhum segredo está no repositório. O `.gitignore` bloqueia `*.env` (exceto o `automacao.env` de teste),
+  `local.settings.json`, `op-token.xml`, binários e ambientes virtuais.
 - Arquivos `.env` guardam só referências `op://`, nunca valores.
 - Os programas de teste **imprimem** as credenciais na tela para validar a POC. Em produção, remova
   esses `Console.WriteLine` / `print`.
