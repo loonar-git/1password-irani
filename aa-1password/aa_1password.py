@@ -21,6 +21,15 @@ testar_conexao(args)
     args = qualquer lista (pode ser vazia) ou nenhum argumento
     Retorna "OK" e o número de cofres visíveis. Não lê nenhum segredo.
 
+listar_itens(args)
+    args = [cofre]
+    Retorna JSON: {"cofre": "...", "itens": ["titulo 1", "titulo 2"]}. Não lê segredos.
+
+listar_campos(args)
+    args = [cofre, item]
+    Retorna JSON: {"cofre": "...", "item": "...", "campos": [{"campo": "username", "preenchido": true}]}.
+    Diz só se cada campo tem valor. Nunca devolve os valores.
+
 Token
 -----
 O AA não deixa passar credenciais do Credential Vault para o Python Script. Por isso o
@@ -41,6 +50,7 @@ import asyncio
 import json
 import os
 import re
+import time
 
 from onepassword.client import Client
 
@@ -60,6 +70,9 @@ NOME_VALIDO = re.compile(r"^[A-Za-z0-9 ._-]{1,100}$")
 REFERENCIA_VALIDA = re.compile(r"^op://[^/\s]+/[^/\s]+(/[^/\s]+)?/[^/\s]+$")
 CAMPOS_PADRAO = ["username", "password"]
 MAX_CAMPOS = 10
+# Falhas transitórias do SDK ao ler itens grandes (ex.: campo com ~1 MB)
+TENTATIVAS_LEITURA = 3
+ESPERA_SEGUNDOS = 2
 
 # Um único event loop e um único cliente por sessão do "Python Script: Open".
 # Assim o robô autentica uma vez e reaproveita a sessão nas chamadas seguintes,
@@ -148,6 +161,48 @@ def _resolver(token, referencia):
         ) from None
 
 
+def _chamar(fabrica, acao):
+    """Roda uma chamada ao SDK com nova tentativa em caso de falha transitória.
+
+    fabrica: função sem argumentos que devolve a coroutine (cria uma nova a cada tentativa).
+    """
+    global _client
+    ultimo = None
+    for tentativa in range(TENTATIVAS_LEITURA):
+        try:
+            return _rodar(fabrica())
+        except Exception as e:
+            ultimo = e
+            if tentativa < TENTATIVAS_LEITURA - 1:
+                time.sleep(ESPERA_SEGUNDOS)
+    _client = None  # força nova autenticação na próxima chamada
+    raise ErroOnePassword(
+        f"Falha ao {acao} após {TENTATIVAS_LEITURA} tentativas ({type(ultimo).__name__})"
+    ) from None
+
+
+def _rotulo_campo(campo):
+    return (
+        getattr(campo, "title", None)
+        or getattr(campo, "label", None)
+        or getattr(campo, "id", "(sem nome)")
+    )
+
+
+def _campo_preenchido(campo):
+    valor = getattr(campo, "value", None)
+    return valor is not None and str(valor) != ""
+
+
+def _cofre_por_nome(token, nome_cofre):
+    client = _obter_cliente(token)
+    cofres = _chamar(lambda: client.vaults.list(), "listar cofres")
+    cofre = next((v for v in cofres if v.title == nome_cofre), None)
+    if cofre is None:
+        raise ErroOnePassword(f"Cofre não encontrado: {nome_cofre}")
+    return client, cofre
+
+
 # ---------------------------------------------------------------------------
 # Funções chamadas pelo Automation Anywhere
 # ---------------------------------------------------------------------------
@@ -203,3 +258,43 @@ def testar_conexao(args):
         _client = None
         raise ErroOnePassword(f"Autenticou, mas falhou ao listar cofres ({type(e).__name__})") from None
     return f"OK - {len(cofres)} cofre(s) visível(is)"
+
+
+def listar_itens(args):
+    token, a = _separar_token(args)
+    if len(a) < 1:
+        raise ErroOnePassword("Use a lista [cofre], ex.: [POC]")
+    nome_cofre = a[0].strip()
+    if not NOME_VALIDO.match(nome_cofre):
+        raise ErroOnePassword("Nome de cofre inválido")
+
+    client, cofre = _cofre_por_nome(token, nome_cofre)
+    itens = _chamar(lambda: client.items.list(cofre.id), "listar itens")
+    return json.dumps(
+        {"cofre": cofre.title, "itens": [i.title for i in itens]}, ensure_ascii=False
+    )
+
+
+def listar_campos(args):
+    token, a = _separar_token(args)
+    if len(a) < 2:
+        raise ErroOnePassword("Use a lista [cofre, item], ex.: [POC, poc-credenciais]")
+    nome_cofre, nome_item = a[0].strip(), a[1].strip()
+    for nome, valor in (("cofre", nome_cofre), ("item", nome_item)):
+        if not NOME_VALIDO.match(valor):
+            raise ErroOnePassword(f"Nome de {nome} inválido")
+
+    client, cofre = _cofre_por_nome(token, nome_cofre)
+    itens = _chamar(lambda: client.items.list(cofre.id), "listar itens")
+    resumo = next((i for i in itens if i.title == nome_item), None)
+    if resumo is None:
+        raise ErroOnePassword(f"Item não encontrado no cofre {nome_cofre}: {nome_item}")
+
+    item = _chamar(lambda: client.items.get(cofre.id, resumo.id), "ler o item")
+    campos = [
+        {"campo": _rotulo_campo(c), "preenchido": _campo_preenchido(c)}
+        for c in (item.fields or [])
+    ]
+    return json.dumps(
+        {"cofre": cofre.title, "item": item.title, "campos": campos}, ensure_ascii=False
+    )

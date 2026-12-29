@@ -1,0 +1,8 @@
+.git*
+.venv
+.vscode
+local.settings.json
+local.settings.example.json
+teste_local_sql.py
+README.md
+__pycache__

@@ -3,25 +3,33 @@
 Exemplos e guias para usar credenciais do **1Password** em automações, sem gravar segredos no código.
 Tudo usa uma **Service Account** com leitura no cofre `POC`.
 
-Três formas de integração estão cobertas:
+Seis formas de integração estão cobertas:
 
 | Forma | Quando usar | Pasta |
 |---|---|---|
 | `op run` + arquivo `.env` | Programa lê variáveis de ambiente (C#, Python, qualquer linguagem) | [Automacoes](Automacoes/), [1PasswordTeste](1PasswordTeste/) |
 | `op read` / SDK no código | Programa busca o segredo direto no 1Password | [1PasswordTeste2](1PasswordTeste2/), [Automacoes/MinhaAutomacao/Python](Automacoes/MinhaAutomacao/Python/) |
-| Azure Function + SDK | Power Automate na nuvem (web) | [op-credenciais-func](op-credenciais-func/) |
+| Consulta de itens e campos | Ver quais itens e campos existem, sem mostrar valores | [python-listar_itens](python-listar_itens/) |
+| Azure Function + SDK | Power Automate na nuvem (web): credenciais de API | [Power-Automate-Web/op-credenciais-func](Power-Automate-Web/op-credenciais-func/) |
+| Azure Function + banco SQL | Power Automate na nuvem (web): consulta SQL com credenciais do 1Password | [Power-Automate-Web/consulta-sql](Power-Automate-Web/consulta-sql/) |
+| SDK Python no Bot Runner | Robôs do Automation Anywhere | [aa-1password](aa-1password/) |
 
 ## Estrutura
 
 ```
 1Password/
-├── 1PasswordTeste/          Console C# que lê credenciais de variáveis de ambiente (via op run)
-├── 1PasswordTeste2/         Console C# que chama "op read" para buscar cada segredo
-├── Apresentacoes/           Apresentação "1Password - Service Accounts - Windows" (OSB)
+├── 1PasswordTeste/              Console C# que lê credenciais de variáveis de ambiente (via op run)
+├── 1PasswordTeste2/             Console C# que chama "op read" para buscar cada segredo
+├── aa-1password/                Script Python que entrega credenciais a robôs do Automation Anywhere
+├── Apresentacoes/               Apresentação "1Password - Service Accounts - Windows" (OSB)
 ├── Automacoes/
-│   └── MinhaAutomacao/      Scripts PowerShell que executam os testes C# e Python no servidor
-│       └── Python/          Mesmos exemplos em Python (op run e onepassword-sdk)
-└── op-credenciais-func/     Azure Function que entrega credenciais ao Power Automate (web)
+│   ├── MinhaAutomacao/          Scripts PowerShell que executam os testes C# e Python no servidor
+│   │   └── Python/              Mesmos exemplos em Python (op run e onepassword-sdk)
+│   └── Segredos/                Token local (ignorado pelo git; não versionar)
+├── python-listar_itens/         Lista itens e campos de um cofre, sem mostrar valores
+└── Power-Automate-Web/
+    ├── consulta-sql/            Azure Function que consulta um banco SQL com credenciais do 1Password
+    └── op-credenciais-func/     Azure Function que entrega credenciais ao Power Automate (web)
 ```
 
 ## Descrição das pastas
@@ -67,11 +75,41 @@ Os `.exe` não estão no repositório: compile os projetos C# e copie a saída d
 
 Requer Python 3.12+ e `pip install onepassword-sdk` para o Teste2.
 
-### [op-credenciais-func](op-credenciais-func/) — Azure Function para Power Automate (web)
+### [python-listar_itens](python-listar_itens/) — consulta de itens e campos
+Mostra os itens de um cofre e os campos de cada item, indicando só se cada campo está preenchido. **Não exibe valores.**
+
+| Arquivo | O que faz |
+|---|---|
+| `listar_itens.py` | Consulta o cofre com o SDK oficial do 1Password |
+| `listar_itens.ps1` | Prepara o token, executa o Python e remove o token ao final |
+| `gerar_token.ps1` | Grava o token da Service Account no arquivo protegido (uma vez por máquina) |
+
+Guia completo, com pré-requisitos e mensagens de erro: [README da pasta](python-listar_itens/README.md).
+
+### [Power-Automate-Web](Power-Automate-Web/) — Azure Functions para Power Automate (web)
+
+#### [op-credenciais-func](Power-Automate-Web/op-credenciais-func/) — entrega credenciais
 Function em Python que lê campos de um item do 1Password e devolve ao fluxo do Power Automate.
 O token da Service Account fica no **Azure Key Vault**; a Function só entrega itens listados em
 `OP_ALLOWED_ITEMS`. O exemplo do guia consulta o Jira com a credencial `op://POC/poc-atlassian`.
-O [README da pasta](op-credenciais-func/README.md) traz o guia completo, da Fase 0 (pré-requisitos) à Fase 7 (operação).
+O [README da pasta](Power-Automate-Web/op-credenciais-func/README.md) traz o guia completo, da Fase 0 (pré-requisitos) à Fase 7 (operação).
+
+#### [consulta-sql](Power-Automate-Web/consulta-sql/) — consulta em banco SQL
+Function em Python que lê usuário, senha e servidor de um item do 1Password, executa uma consulta
+`SELECT` no banco e devolve as linhas ao fluxo. O fluxo nunca recebe a senha do banco.
+Inclui o código da Function, o teste local e a apresentação. O [README da pasta](Power-Automate-Web/consulta-sql/README.md)
+traz o passo a passo para reproduzir a integração, do banco de teste à publicação.
+
+### [aa-1password](aa-1password/) — Automation Anywhere
+O robô chama `aa_1password.py` pelo pacote **Python Script** e recebe o segredo lido no 1Password.
+
+| Arquivo | O que faz |
+|---|---|
+| `aa_1password.py` | Funções chamadas pelo robô |
+| `configurar_token.py` | Grava o token no Gerenciador de Credenciais do Windows. **É este que o robô usa** |
+| `teste_local.py` | Testa a leitura fora do AA, sem mostrar valores |
+
+O [LEIAME da pasta](aa-1password/LEIAME.md) traz o passo a passo do Bot Runner e do robô.
 
 ## Preparar o servidor (resumo)
 1. Instalar a 1Password CLI em `C:\Program Files\1Password CLI\`.
@@ -86,7 +124,8 @@ O [README da pasta](op-credenciais-func/README.md) traz o guia completo, da Fase
 
 ## Segurança
 - Nenhum segredo está no repositório. O `.gitignore` bloqueia `*.env` (exceto o `automacao.env` de teste),
-  `local.settings.json`, `op-token.xml`, binários e ambientes virtuais.
+  `local.settings.json`, `op-token.xml`, a pasta `Automacoes/Segredos/`, binários e ambientes virtuais.
+- A pasta `Automacoes/Segredos/` existe só no computador local, com o token protegido por DPAPI. Não copie esse arquivo para outro lugar.
 - Arquivos `.env` guardam só referências `op://`, nunca valores.
 - Os programas de teste **imprimem** as credenciais na tela para validar a POC. Em produção, remova
   esses `Console.WriteLine` / `print`.
